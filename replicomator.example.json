@@ -1,0 +1,52 @@
+{
+  "_hinweis": "Setze \"active\" auf false fuer Apps, die auf dem Ziel-Mac NICHT installiert werden sollen. Weitere Apps koennen mit {\"label\": \"...\", \"active\": true} ergaenzt werden.",
+  "replicomatorVersion": "0.2.0",
+  "created": "2026-12-10T07:30:00.000Z",
+  "sourceComputer": "Mac mini",
+  "sourceMacOS": "26.1",
+  "apps": [
+    {
+      "label": "firefoxesr_intl",
+      "name": "Firefox",
+      "version": "140.6.0",
+      "path": "/Applications/Firefox.app",
+      "active": true,
+      "hinweis": "Mehrdeutiges Label - bitte pruefen, ob es die richtige Variante ist."
+    },
+    {
+      "label": "handbrake",
+      "name": "HandBrake",
+      "version": "1.10.2",
+      "path": "/Applications/HandBrake.app",
+      "active": false
+    },
+    {
+      "label": "vlc",
+      "name": "VLC",
+      "version": "3.0.21",
+      "path": "/Applications/VLC.app",
+      "active": true
+    },
+    {
+      "label": "suspiciouspackage",
+      "active": true
+    }
+  ],
+  "notReplicable": [
+    {
+      "name": "Magnet",
+      "path": "/Applications/Magnet.app",
+      "bundleID": "com.crowdcafe.windowmagnet",
+      "source": "App Store"
+    },
+    {
+      "name": "Microsoft Edge",
+      "path": "/Applications/Microsoft Edge.app",
+      "bundleID": "com.microsoft.edgemac",
+      "source": "unbekannt",
+      "suggestedLabels": [
+        "microsoftedge"
+      ]
+    }
+  ]
+}
