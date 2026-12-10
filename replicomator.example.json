@@ -1,17 +1,18 @@
 {
   "_hinweis": "Setze \"active\" auf false fuer Apps, die auf dem Ziel-Mac NICHT installiert werden sollen. Weitere Apps koennen mit {\"label\": \"...\", \"active\": true} ergaenzt werden.",
-  "replicomatorVersion": "0.2.0",
+  "replicomatorVersion": "0.3.0",
   "created": "2026-12-10T07:30:00.000Z",
   "sourceComputer": "Mac mini",
   "sourceMacOS": "26.1",
   "apps": [
     {
-      "label": "firefoxesr_intl",
+      "label": "firefox_intl",
       "name": "Firefox",
-      "version": "140.6.0",
+      "version": "146.0",
       "path": "/Applications/Firefox.app",
       "active": true,
-      "hinweis": "Mehrdeutiges Label - bitte pruefen, ob es die richtige Variante ist."
+      "hinweis": "Mehrdeutiges Label - bitte pruefen, ob es die richtige Variante ist. Empfohlen: \"firefoxpkg_intl\".",
+      "empfehlung": "firefoxpkg_intl"
     },
     {
       "label": "handbrake",

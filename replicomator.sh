@@ -17,7 +17,7 @@
 #          zsh replicomator.sh help
 # -----------------------------------------------------------------------------
 
-VERSION="0.2.0"
+VERSION="0.3.0"
 
 INSTALLOMATOR="/usr/local/Installomator/Installomator.sh"
 PATCHOMATOR="/usr/local/Installomator/patchomator.sh"
@@ -133,6 +133,16 @@ const AMBIGUOUS = ['bbedit', 'firefox', 'firefox_da', 'firefox_intl', 'firefoxes
     'microsoftonedrivesuinsiders', 'microsoftonedrivesuprod', 'microsoftoutlook-monthly', 'zoomgov',
     'zoomclient', 'virtualboxbeta', 'virtualboxlatest', 'virtualboxstable'];
 const SELF_MANAGED = ['installomator', 'installomator_theile', 'patchomator', 'homebrew'];
+// Empfohlene Variante für mehrdeutige Labels
+const RECOMMENDED = {
+    'firefox': 'firefoxpkg', 'firefox_intl': 'firefoxpkg_intl', 'firefox_da': 'firefoxpkg_intl',
+    'firefoxesr': 'firefoxesrpkg', 'firefoxesr_intl': 'firefoxesrpkg', 'googlechrome': 'googlechromepkg',
+    'googlechromeenterprise': 'googlechromepkg', 'microsoftonedrivesuprod': 'microsoftonedrive',
+    'microsoftonedrivesuinsiders': 'microsoftonedrive', 'microsoftonedrive-deferred': 'microsoftonedrive',
+    'microsoftonedrive-rollingout': 'microsoftonedrive', 'microsoftonedrive-rollingoutdeferred': 'microsoftonedrive',
+    'microsoftoutlook-monthly': 'microsoftoutlook', 'zoomclient': 'zoom', 'zoomgov': 'zoom'
+};
+function norm(l) { return l.replace(/[_-]/g, ''); }
 
 // Label-Index (label<TAB>name<TAB>appName) -> Map: kleingeschriebener App-Name -> [Labels]
 function loadIndex(p) {
@@ -170,8 +180,13 @@ function isActive(v) {
 function build(a) {
     const conf = readPlist(a[0]) || {};
     const index = loadIndex(a[5]);
+    const valid = {}, byNorm = {};
+    if (a[6] && exists(a[6])) readText(a[6]).split('\n').forEach(function (l) {
+        if (!l) return; valid[l] = true; byNorm[norm(l)] = l;
+    });
+    const hasValid = Object.keys(valid).length > 0;
     const apps = [], seen = {}, matchedPaths = {};
-    let ambiguous = 0, suggested = 0;
+    let ambiguous = 0, suggested = 0, renamed = 0, unknown = 0;
 
     Object.keys(conf).forEach(function (path) {
         const label = conf[path];
@@ -181,8 +196,22 @@ function build(a) {
         seen[label] = true;
         const info = appInfo(path);
         const entry = { label: label, name: info.name.replace(/^\u200e/, ''), version: info.version, path: path, active: true };
-        if (AMBIGUOUS.indexOf(label) >= 0) {
-            entry.hinweis = 'Mehrdeutiges Label - bitte pruefen, ob es die richtige Variante ist.';
+        if (hasValid && !valid[label]) {
+            const repl = byNorm[norm(label)];
+            if (repl) {
+                entry.label_original = label; entry.label = repl;
+                entry.hinweis = 'Label heisst inzwischen "' + repl + '" und wurde umgestellt.';
+                renamed++;
+            } else {
+                entry.active = false;
+                entry.hinweis = 'Installomator kennt dieses Label nicht mehr - deaktiviert.';
+                unknown++;
+            }
+        } else if (AMBIGUOUS.indexOf(label) >= 0) {
+            const rec = RECOMMENDED[label];
+            entry.hinweis = 'Mehrdeutiges Label - bitte pruefen, ob es die richtige Variante ist.' +
+                (rec && (!hasValid || valid[rec]) ? ' Empfohlen: "' + rec + '".' : '');
+            if (rec && (!hasValid || valid[rec])) entry.empfehlung = rec;
             ambiguous++;
         }
         apps.push(entry);
@@ -204,7 +233,7 @@ function build(a) {
                 bundleID: info.bundleID,
                 source: exists(path + '/Contents/_MASReceipt/receipt') ? 'App Store' : 'unbekannt'
             };
-            const s = suggest(index, path, info);
+            const s = suggest(index, path, info).filter(function (l) { return !hasValid || valid[l]; });
             if (s.length) { item.suggestedLabels = s; suggested++; }
             notReplicable.push(item);
         });
@@ -221,7 +250,7 @@ function build(a) {
         notReplicable: notReplicable
     };
     writeText(a[1], JSON.stringify(out, null, 2) + '\n');
-    return [apps.length, notReplicable.length, ambiguous, suggested].join(' ');
+    return [apps.length, notReplicable.length, ambiguous, suggested, renamed, unknown].join(' ');
 }
 
 // labels <datei.json>  -> aktive Labels, eins pro Zeile
@@ -266,15 +295,21 @@ build_label_index() {
 # -----------------------------------------------------------------------------
 
 install_installomator() {
-    if [[ -x "$INSTALLOMATOR" ]]; then
-        log "Installomator ist vorhanden ($("$INSTALLOMATOR" version 2>/dev/null))."
-        return 0
-    fi
+    local release url tmp teamid current latest
+    release="$(curl -fsSL "https://api.github.com/repos/Installomator/Installomator/releases/latest")"
+    url=$(awk -F '"' '/browser_download_url/ && /\.pkg"/ { print $4; exit }' <<< "$release")
+    latest=$(awk -F '"' '/"tag_name"/ { print $4; exit }' <<< "$release" | tr -d 'v')
 
-    log "Installomator wird installiert …"
-    local url tmp teamid
-    url=$(curl -fsSL "https://api.github.com/repos/Installomator/Installomator/releases/latest" \
-        | awk -F '"' '/browser_download_url/ && /\.pkg"/ { print $4; exit }')
+    if [[ -x "$INSTALLOMATOR" ]]; then
+        current="$("$INSTALLOMATOR" version 2>/dev/null)"
+        if [[ -z "$latest" || "$current" == "$latest" ]]; then
+            log "Installomator ist vorhanden ($current)."
+            return 0
+        fi
+        log "Installomator $current ist veraltet – aktualisiere auf $latest …"
+    else
+        log "Installomator wird installiert …"
+    fi
     [[ "$url" == https://*.pkg ]] || fatal "Download-Link für Installomator nicht gefunden."
 
     tmp="$(mktemp -d)" || fatal "Temporärer Ordner konnte nicht angelegt werden."
@@ -293,6 +328,39 @@ install_installomator() {
 # Ein Installomator-Label installieren; gibt den Exit-Code von Installomator zurück
 installomator_label() {
     "$INSTALLOMATOR" "$1" NOTIFY=silent BLOCKING_PROCESS_ACTION=ignore LOGGING=WARN >> "$LOGFILE" 2>&1
+}
+
+# Wie installomator_label, aber mit einem zweiten Versuch nach einer Pause
+# (z. B. bei vorübergehenden Serverfehlern wie HTTP 500)
+installomator_label_retry() {
+    installomator_label "$1" && return 0
+    log "  → erster Versuch fehlgeschlagen, neuer Versuch in 15 Sekunden …"
+    sleep 15
+    installomator_label "$1"
+}
+
+# Alle Labels, die das installierte Installomator kennt (eins pro Zeile),
+# auf dieselbe Weise ermittelt wie von Installomator selbst
+installomator_labels() {
+    grep -E '^[a-z0-9\_-]*(\)|\|\\)$' "$INSTALLOMATOR" | tr -d ')|\\' \
+        | grep -v -E '^(broken.*|longversion|version|valuesfromarguments)$' | sort -u
+}
+
+# Für ein unbekanntes Label einen aktuellen Namen suchen (Unterschied nur in _ oder -)
+label_replacement() {
+    local wanted="${1//[_-]/}" l
+    for l in ${(f)2}; do
+        [[ "${l//[_-]/}" == "$wanted" ]] && { print -r -- "$l"; return 0; }
+    done
+    return 1
+}
+
+# Patchomator lädt seine Label-Dateien nur neu, wenn sie älter als 30 Tage sind.
+# Damit der Scan mit aktuellen Labels arbeitet, markieren wir sie als veraltet.
+refresh_patchomator_labels() {
+    local dir="${PATCHOMATOR:h}/fragments/labels"
+    [[ -d "$dir" ]] || return 0
+    touch -t 200001010000 "$dir" && log "Patchomator lädt die Label-Dateien neu."
 }
 
 install_patchomator() {
@@ -366,6 +434,7 @@ cmd_scan() {
     tmp="$(mktemp -d)" || fatal "Temporärer Ordner konnte nicht angelegt werden."
     plist="$tmp/patchomator.plist"
 
+    refresh_patchomator_labels
     log "Patchomator sucht nach installierten Apps (das dauert einige Minuten) …"
     if (( interactive )); then
         zsh "$PATCHOMATOR" --write --config "$plist"
@@ -374,11 +443,12 @@ cmd_scan() {
     fi
     [[ -f "$plist" ]] || fatal "Patchomator hat keine Ergebnisdatei erzeugt."
 
-    local index="$tmp/labels.tsv"
+    local index="$tmp/labels.tsv" valid="$tmp/valid.txt"
     build_label_index "$index" || log "WARNUNG: Label-Fragmente nicht gefunden – keine Label-Vorschläge."
+    installomator_labels > "$valid"
 
     local counts
-    counts="$(run_jxa build "$plist" "$output" "$computer" "$osver" "$VERSION" "$index")" \
+    counts="$(run_jxa build "$plist" "$output" "$computer" "$osver" "$VERSION" "$index" "$valid")" \
         || fatal "JSON-Datei konnte nicht erstellt werden."
     rm -rf "$tmp"
 
@@ -388,6 +458,8 @@ cmd_scan() {
     log "Fertig: ${c[1]} Apps mit Installomator-Label, ${c[2]} Apps ohne Label."
     (( ${c[3]} )) && log "Hinweis: ${c[3]} Apps haben ein mehrdeutiges Label (in der Datei markiert) – bitte prüfen."
     (( ${c[4]} )) && log "Hinweis: Für ${c[4]} Apps ohne Label gibt es Vorschläge (suggestedLabels)."
+    (( ${c[5]} )) && log "Hinweis: ${c[5]} veraltete Labels wurden auf den aktuellen Namen umgestellt."
+    (( ${c[6]} )) && log "WARNUNG: ${c[6]} Labels kennt Installomator nicht mehr – sie sind deaktiviert (siehe hinweis)."
     log "Datei: $output"
     log "Tipp: In der Datei bei unerwünschten Apps \"active\": false setzen."
 }
@@ -445,7 +517,7 @@ cmd_install() {
 
     if (( dryrun )); then
         log "Testlauf – es wird nichts installiert."
-        log "Installomator: $([[ -x $INSTALLOMATOR ]] && echo vorhanden || echo 'würde installiert')"
+        log "Installomator: $([[ -x $INSTALLOMATOR ]] && echo "vorhanden ($("$INSTALLOMATOR" version 2>/dev/null))" || echo 'würde installiert')"
         if (( homebrew )); then
             if [[ -x /opt/homebrew/bin/brew || -x /usr/local/bin/brew ]]; then
                 log "Homebrew: vorhanden"
@@ -459,11 +531,40 @@ cmd_install() {
             fi
         fi
         (( patchomator )) && log "Patchomator: $([[ -f $PATCHOMATOR ]] && echo vorhanden || echo 'würde installiert')"
-        for label in $labels; do log "  • $label"; done
+        local known="" repl
+        [[ -x "$INSTALLOMATOR" ]] && known="$(installomator_labels)"
+        for label in $labels; do
+            if [[ -z "$known" ]] || grep -qx -- "$label" <<< "$known"; then
+                log "  • $label"
+            elif repl="$(label_replacement "$label" "$known")"; then
+                log "  • $label → heißt inzwischen '$repl'"
+            else
+                log "  • $label → UNBEKANNT, würde übersprungen"
+            fi
+        done
+        [[ -z "$known" ]] && log "(Labels werden geprüft, sobald Installomator installiert ist.)"
         exit 0
     fi
 
     install_installomator
+
+    # Labels gegen das installierte Installomator prüfen
+    local known repl
+    known="$(installomator_labels)"
+    local -a checked unknown_labels
+    for label in $labels; do
+        if grep -qx -- "$label" <<< "$known"; then
+            checked+=("$label")
+        elif repl="$(label_replacement "$label" "$known")"; then
+            log "Label '$label' heißt inzwischen '$repl' – verwende '$repl'."
+            checked+=("$repl")
+        else
+            log "WARNUNG: Installomator kennt das Label '$label' nicht – übersprungen."
+            unknown_labels+=("$label")
+        fi
+    done
+    labels=(${(u)checked})
+
     (( homebrew ))    && install_homebrew
     (( patchomator )) && install_patchomator
 
@@ -472,7 +573,7 @@ cmd_install() {
     for label in $labels; do
         (( i++ ))
         log "[$i/$total] Installiere $label …"
-        if installomator_label "$label"; then
+        if installomator_label_retry "$label"; then
             ok+=("$label")
         else
             failed+=("$label")
@@ -487,10 +588,11 @@ cmd_install() {
     fi
 
     log "-------------------------------------------------------------"
-    log "Fertig: ${#ok} erfolgreich, ${#failed} fehlgeschlagen."
+    log "Fertig: ${#ok} erfolgreich, ${#failed} fehlgeschlagen, ${#unknown_labels} unbekannt."
     (( ${#failed} )) && log "Fehlgeschlagen: ${failed[*]}"
+    (( ${#unknown_labels} )) && log "Unbekannte Labels: ${unknown_labels[*]}"
     log "Protokoll: $LOGFILE"
-    (( ${#failed} == 0 ))
+    (( ${#failed} == 0 && ${#unknown_labels} == 0 ))
 }
 
 # -----------------------------------------------------------------------------

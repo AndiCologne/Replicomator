@@ -43,8 +43,14 @@ Patchomator alle Installomator-Labels durchprüft.
 
 Zusätzlich hilft der Scan beim Nacharbeiten:
 
-- **Mehrdeutige Labels** (z. B. `firefoxesr_intl`, `zoomclient`) bekommen einen
-  `hinweis`. Prüfe, ob die gewählte Variante die richtige ist.
+- **Mehrdeutige Labels** (z. B. `firefox_intl`, `zoomclient`) bekommen einen
+  `hinweis` und, wo es eine gibt, eine `empfehlung` mit der empfohlenen Variante
+  (z. B. `firefoxpkg_intl`). Willst du sie nutzen, trägst du sie als `label` ein.
+- **Veraltete Labels:** Hat ein Label inzwischen einen neuen Namen, stellt der
+  Scan es um und merkt sich den alten Namen in `label_original`. Labels, die
+  Installomator gar nicht mehr kennt, werden deaktiviert.
+- **Aktuelle Labels:** Vor dem Scan aktualisiert Replicomator Installomator und
+  sorgt dafür, dass Patchomator seine Label-Dateien frisch lädt.
 - **Label-Vorschläge:** Findet Patchomator eine App nicht, obwohl es ein Label mit
   passendem Namen gibt, steht es unter `notReplicable` als `suggestedLabels`.
   Typisch sind Apps mit mehreren Kopien auf der Platte, etwa Microsoft Edge.
@@ -109,6 +115,15 @@ sudo zsh replicomator.sh install --file replicomator.json --dry-run
 | `--dry-run` | Testlauf, es wird nichts installiert |
 | `--no-homebrew` | Homebrew nicht installieren |
 | `--no-patchomator` | Patchomator nicht installieren |
+
+Dabei passiert Folgendes:
+
+- Installomator wird installiert oder auf die neueste Version gebracht.
+- Jedes Label wird gegen diese Installomator-Version geprüft. Veraltete Namen
+  werden automatisch ersetzt, unbekannte Labels übersprungen und am Ende gemeldet.
+  Der Testlauf zeigt das schon vorher an.
+- Schlägt eine Installation fehl (z. B. weil ein Download-Server kurz streikt),
+  versucht Replicomator es nach 15 Sekunden ein zweites Mal.
 
 Zum Schluss legt Replicomator die Patchomator-Konfiguration an. Spätere Updates
 laufen dann wie gewohnt:
